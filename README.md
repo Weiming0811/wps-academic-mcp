@@ -7,6 +7,14 @@
 | `mathtype-wps` | 列出、插入和替换 MathType OLE 公式；给独立公式添加按章右编号及交叉引用 | [5 个公式工具](mathtype-wps/README.md) |
 | `endnote-wps` | 搜索本地 EndNote 库，检查、插入、替换、删除单篇或成组引文，重排编号和参考文献 | [10 个引用工具](endnote-wps/README.md) |
 
+## 中文工科论文写作 Skill（可选）
+
+[Chinese Thesis Writing Skill](skills/chinese-thesis-writing/SKILL.md) 负责判断写什么、如何续写、怎样核对证据和排版；两个 MCP 负责在 WPS 中操作可编辑公式和原生引用。只写或审阅正文时无需配置 MCP。
+
+在 Codex 中可让 `$skill-installer` 从本仓库安装 `skills/chinese-thesis-writing`；也可下载仓库，把整个 `chinese-thesis-writing` 文件夹（含 `references`）复制到已配置的 Codex 技能目录。若当前会话未出现新技能，重新打开 Codex。示例：
+
+> $chinese-thesis-writing 先读当前目录和上一节，续写方法小节。已有定义不重复；试验数据未核实的单独列出，不填估计值。
+
 ## 1. 安装前准备
 
 - **共同环境**：Windows x64、Windows PowerShell 5.1、Node.js 20 或以上、支持 COM/VBA 的 WPS 文字桌面版。Codex 的 MCP 进程要在**装有 WPS 的同一台 Windows 电脑、同一桌面用户会话**启动。WSL/Linux、macOS、云端 Codex 和 WPS 网页版不属于此部署方式。
