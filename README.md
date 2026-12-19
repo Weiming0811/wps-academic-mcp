@@ -7,6 +7,16 @@
 | `mathtype-wps` | 列出、插入和替换 MathType OLE 公式；给独立公式添加按章右编号及交叉引用 | [5 个公式工具](mathtype-wps/README.md) |
 | `endnote-wps` | 搜索本地 EndNote 库，检查、插入、替换、删除单篇或成组引文，重排编号和参考文献 | [10 个引用工具](endnote-wps/README.md) |
 
+## Windows 一键部署（推荐）
+
+1. **[下载 ZIP](https://github.com/Weiming0811/wps-academic-mcp/archive/refs/heads/main.zip)**，解压整个文件夹，不要只取出安装脚本。
+2. 双击 `Install.cmd`。仓库 ZIP 首次安装需要联网下载便携版 Node.js、Python 和锁定的 npm 依赖；如果拿到的是含 `runtime` 和 `node_modules` 的离线包，安装过程无需联网。无需管理员权限，也不改系统 PATH。
+3. 看到两个 MCP 的工具数分别为 5 和 10，且最后显示 `Done` 后，重启 Windows 版 Codex，使用 `$chinese-thesis-writing`。可先让 Codex 在已保存的测试 DOCX 上执行一次只读检查，再处理正式文稿。
+
+安装器会把运行文件复制到当前用户的 `%LOCALAPPDATA%\WpsAcademicMcp`；之后可以移走解压目录。它安装 Skill，并只补齐 `mathtype-wps`、`endnote-wps` 两个缺失的配置。已有同名配置、已有 Skill 和其他服务不覆盖；如已有条目被禁用或指向旧路径，按安装窗口提示检查。需要修改 `config.toml` 时会先备份，并支持 `CODEX_HOME`。`Install.cmd` 仅为当前安装进程设置执行策略，不改 Windows 全局设置。
+
+**不包含商业软件。** 正文写作 Skill 可独立使用；实际编辑公式或引文仍需同一 Windows 用户会话中已安装并能正常工作的 WPS、MathType 或 EndNote 21 官方加载项。EndNote 写入还需要本地文献库与可用样式。安装检测只列出工具，不打开 WPS，也不会修改论文。
+
 ## 中文工科论文写作 Skill（可选）
 
 [Chinese Thesis Writing Skill](skills/chinese-thesis-writing/SKILL.md) 负责判断写什么、如何续写、怎样核对证据和排版；两个 MCP 负责在 WPS 中操作可编辑公式和原生引用。只写或审阅正文时无需配置 MCP。

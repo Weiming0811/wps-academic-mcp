@@ -1,0 +1,99 @@
+"""Register missing entries only; keep existing TOML and user-owned skills intact."""
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+import tomllib
+
+
+NAME = "chinese-thesis-writing"
+
+
+def toml_string(value):
+    # JSON escapes are compatible here; use ASCII-free Unicode for paths.
+    return json.dumps(str(value), ensure_ascii=False).replace("\x7f", r"\u007f")
+
+
+def configure(root, home):
+    node = root / "runtime/node/node.exe"
+    python = root / "runtime/python/python.exe"
+    src_skill = root / "skills" / NAME
+    for required in (node, python, src_skill / "SKILL.md",
+                     root / "mathtype-wps/server.cjs", root / "endnote-wps/server.cjs"):
+        if not required.is_file():
+            raise RuntimeError(f"Missing bundle file: {required.name}")
+    config = home / "config.toml"
+    if config.is_symlink():
+        raise RuntimeError("config.toml is a symbolic link; use the repo's manual setup instructions.")
+    original = config.read_bytes() if config.exists() else None
+    old = tomllib.loads((original or b"").decode("utf-8-sig"))
+    existing = old.get("mcp_servers", {})
+    if not isinstance(existing, dict):
+        raise RuntimeError("Unsupported mcp_servers format; existing config not changed.")
+
+    lines = []
+    for name in ("mathtype-wps", "endnote-wps"):
+        if name in existing:
+            expected = str(root / name / "server.cjs")
+            if expected not in existing[name].get("args", []) or existing[name].get("enabled") is False:
+                print(f"Kept existing {name}; check its path / enabled state in Codex before use.")
+            else:
+                print(f"Kept installed {name}.")
+            continue
+        lines.extend(("", f"[mcp_servers.{name}]", f"command = {toml_string(node)}",
+                      f"args = [{toml_string(root / name / 'server.cjs')}]"))
+        if name == "endnote-wps":
+            lines.extend(("", f"[mcp_servers.{name}.env]",
+                          f"ENDNOTE_PYTHON = {toml_string(python)}"))
+
+    updated = None
+    if lines:
+        updated = (original or b"") + ("\n" + "\n".join(lines) + "\n").encode("utf-8")
+        tomllib.loads(updated.decode("utf-8-sig"))
+
+    target_skill = home / "skills" / NAME
+    standard_skill = Path(os.environ.get("USERPROFILE", str(Path.home()))) / ".agents" / "skills" / NAME
+    if target_skill.exists() or target_skill.is_symlink():
+        print("Kept the existing Skill under CODEX_HOME.")
+    elif standard_skill.exists() or standard_skill.is_symlink():
+        print("Kept the existing Skill under .agents/skills.")
+    else:
+        target_skill.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".thesis-stage-", dir=target_skill.parent) as tmp:
+            temp_skill = Path(tmp) / NAME
+            shutil.copytree(src_skill, temp_skill)
+            temp_skill.rename(target_skill)
+        print(f"Installed {NAME}.")
+
+    if updated is not None:
+        home.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(prefix=".wps-install-", suffix=".toml", dir=home)
+        temp_config = Path(temp_name)
+        try:
+            with os.fdopen(fd, "wb") as file:
+                file.write(updated)
+            if config.is_symlink() or (config.read_bytes() if config.exists() else None) != original:
+                raise RuntimeError("Codex config changed during installation; rerun after closing the settings editor.")
+            if original is not None:
+                backup = home / f"config.toml.wps-academic-{time.time_ns()}.bak"
+                with backup.open("xb") as file:
+                    file.write(original)
+                print(f"Config backup: {backup.name}")
+            os.replace(temp_config, config)
+        finally:
+            temp_config.unlink(missing_ok=True)
+        print("Registered missing MCP servers.")
+    else:
+        print("No changes needed in config.toml.")
+
+
+if __name__ == "__main__":
+    try:
+        configure(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).absolute())
+    except (OSError, ValueError, RuntimeError, TypeError, AttributeError) as exc:
+        # Do not print the original TOML or its values.
+        print(f"Codex setup failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(1)
