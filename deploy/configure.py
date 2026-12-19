@@ -34,17 +34,26 @@ def configure(root, home):
     if not isinstance(existing, dict):
         raise RuntimeError("Unsupported mcp_servers format; existing config not changed.")
 
+    addons = root / "addons"
+    specs = {
+        "mathtype-wps": (node, [root / "mathtype-wps/server.cjs"], []),
+        "endnote-wps": (node, [root / "endnote-wps/server.cjs"], []),
+        "wps-office": (node, [addons / "wps-office/dist/index.js"], []),
+        "matlab": (
+            addons / "matlab/matlab-mcp-server-windows-x64.exe",
+            ["--matlab-session-mode=new", "--matlab-display-mode=nodesktop",
+             "--initialize-matlab-on-startup=false", "--disable-telemetry=true"],
+            ['env_vars = ["WINDIR"]', 'startup_timeout_sec = 30'],
+        ),
+        "origin-pro": (python, ["-I", "-B", addons / "origin/run.py"], []),
+    }
     lines = []
-    for name in ("mathtype-wps", "endnote-wps"):
+    for name, (command, args, settings) in specs.items():
         if name in existing:
-            expected = str(root / name / "server.cjs")
-            if expected not in existing[name].get("args", []) or existing[name].get("enabled") is False:
-                print(f"Kept existing {name}; check its path / enabled state in Codex before use.")
-            else:
-                print(f"Kept installed {name}.")
+            print(f"Kept existing {name} unchanged.")
             continue
-        lines.extend(("", f"[mcp_servers.{name}]", f"command = {toml_string(node)}",
-                      f"args = [{toml_string(root / name / 'server.cjs')}]"))
+        lines.extend(("", f"[mcp_servers.{name}]", f"command = {toml_string(command)}",
+                      "args = [" + ", ".join(toml_string(a) for a in args) + "]", *settings))
         if name == "endnote-wps":
             lines.extend(("", f"[mcp_servers.{name}.env]",
                           f"ENDNOTE_PYTHON = {toml_string(python)}"))

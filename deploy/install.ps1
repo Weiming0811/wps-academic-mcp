@@ -26,7 +26,7 @@ try {
     if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is missing.' }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $src = Split-Path -Parent $PSScriptRoot
-    $version = '2.0.0-deploy.1'
+    $version = '2.0.0-deploy.2'
     $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
     if (-not [IO.Path]::IsPathRooted($homeDir)) { throw 'CODEX_HOME must be an absolute path.' }
 
@@ -84,22 +84,26 @@ try {
             } finally { Pop-Location }
         }
 
-        Write-Host '[2/3] Testing Python SQLite and both MCP servers.'
+        . (Join-Path $PSScriptRoot 'addons.ps1')
+        Install-Addons $src $payload $stage
+        Write-Host '[2/3] Testing Python SQLite and MCP servers.'
         $env:ENDNOTE_PYTHON = Join-Path $payload $pyRel
         Invoke-Checked $env:ENDNOTE_PYTHON @('-I','-B','-c','import sqlite3, tomllib; assert sqlite3.connect('':memory:'').execute(''SELECT 1'').fetchone() == (1,)')
         Invoke-Checked (Join-Path $payload $nodeRel) @((Join-Path $payload 'test.cjs'))
+        Invoke-Checked (Join-Path $payload $nodeRel) @((Join-Path $PSScriptRoot 'verify-addons.cjs'), $payload)
         [IO.Directory]::Move($payload, $destination)
     } else {
         Write-Host '[1/3] Found an existing installation of this bundle.'
-        Write-Host '[2/3] Retesting both MCP servers.'
+        Write-Host '[2/3] Retesting MCP servers.'
         $env:ENDNOTE_PYTHON = Join-Path $destination $pyRel
         Invoke-Checked (Join-Path $destination $nodeRel) @((Join-Path $destination 'test.cjs'))
+        Invoke-Checked (Join-Path $destination $nodeRel) @((Join-Path $PSScriptRoot 'verify-addons.cjs'), $destination)
     }
 
     Write-Host '[3/3] Installing the Skill and adding missing Codex MCP entries.'
     Invoke-Checked (Join-Path $destination $pyRel) @('-I','-B','-X','utf8',(Join-Path $PSScriptRoot 'configure.py'),$destination,$homeDir)
     Write-Host 'Done. Restart Codex and invoke $chinese-thesis-writing.'
-    Write-Host 'For document editing, WPS and the official MathType / EndNote 21 add-ins must already work.'
+    Write-Host 'For document editing, WPS, MathType, EndNote, MATLAB and Origin must be installed and licensed separately as needed.'
     exit 0
 } catch {
     Write-Host ('Installation failed: ' + $_.Exception.Message) -ForegroundColor Red

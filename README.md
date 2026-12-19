@@ -9,13 +9,21 @@
 
 ## Windows 一键部署（推荐）
 
-1. **[下载 ZIP](https://github.com/Weiming0811/wps-academic-mcp/archive/refs/heads/main.zip)**，解压整个文件夹，不要只取出安装脚本。
-2. 双击 `Install.cmd`。仓库 ZIP 首次安装需要联网下载便携版 Node.js、Python 和锁定的 npm 依赖；如果拿到的是含 `runtime` 和 `node_modules` 的离线包，安装过程无需联网。无需管理员权限，也不改系统 PATH。
-3. 看到两个 MCP 的工具数分别为 5 和 10，且最后显示 `Done` 后，重启 Windows 版 Codex，使用 `$chinese-thesis-writing`。可先让 Codex 在已保存的测试 DOCX 上执行一次只读检查，再处理正式文稿。
+**[下载 GitHub ZIP](https://github.com/Weiming0811/wps-academic-mcp/archive/refs/heads/main.zip)**，解压整个文件夹，双击 `Install.cmd`，然后重启 Windows 版 Codex。无需管理员权限，不修改系统 PATH。“离线包”含已准备好的运行时和依赖；GitHub 源码 ZIP 首次安装需要连 Node.js、Python、npm、PyPI 和 GitHub。
 
-安装器会把运行文件复制到当前用户的 `%LOCALAPPDATA%\WpsAcademicMcp`；之后可以移走解压目录。它安装 Skill，并只补齐 `mathtype-wps`、`endnote-wps` 两个缺失的配置。已有同名配置、已有 Skill 和其他服务不覆盖；如已有条目被禁用或指向旧路径，按安装窗口提示检查。需要修改 `config.toml` 时会先备份，并支持 `CODEX_HOME`。`Install.cmd` 仅为当前安装进程设置执行策略，不改 Windows 全局设置。
+| 组件 | 包含内容及首次使用 |
+| --- | --- |
+| `$chinese-thesis-writing` | 中文工科论文写作 Skill。仅写或审阅正文不依赖商业软件。 |
+| `mathtype-wps` / `endnote-wps` | WPS 公式与引用 MCP。须事先装好相应官方加载项并在 WPS 测试。 |
+| `wps-office` | [WPS Office MCP 1.0.0](https://github.com/lc2panda/wps-skills/tree/a82533662268b3245f93d8685bc45dffede048b6)，保留查找回读性能修复。须使用同一 Windows 桌面会话中的 WPS。 |
+| `matlab` | [MathWorks MATLAB MCP v0.16.2](https://github.com/matlab/matlab-mcp-server/releases/tag/v0.16.2)。需要已安装、授权的 MATLAB R2021a 或更新版本；首次工具调用才启动 MATLAB。若自动检测不到，可给 MCP 参数添加 `--matlab-root=<安装根目录>`（不含 `bin`）。 |
+| `origin-pro` | [Origin Pro MCP 0.1.0](https://pypi.org/project/origin-pro-mcp/0.1.0/)。全新安装默认开启。连接器启动不会打开 Origin；实际调用工具时才连接已授权的 Origin Pro。 |
 
-**不包含商业软件。** 正文写作 Skill 可独立使用；实际编辑公式或引文仍需同一 Windows 用户会话中已安装并能正常工作的 WPS、MathType 或 EndNote 21 官方加载项。EndNote 写入还需要本地文献库与可用样式。安装检测只列出工具，不打开 WPS，也不会修改论文。
+不打包或改动 `node_repl`，不打包 WPS、MathType、EndNote、MATLAB、Origin 软件本体或授权文件。首次安装不打开论文、不启动 MATLAB 或 Origin。MCP 启动检测与实际软件中的公式、引用、作图操作是两回事，请先用样稿测试。
+
+运行文件装到当前用户的 `%LOCALAPPDATA%\WpsAcademicMcp`；安装后可移走解压目录。只补缺失的 MCP 和 Skill，已有同名设置、启停状态和其他 MCP 原样保留；改写 `config.toml` 前先备份，并支持 `CODEX_HOME`。例如已安装过基础包，可直接双击新版补装另外三项。启动脚本只为自己的 PowerShell 进程设置执行策略，不改 Windows 全局策略。
+
+以下为 MathType 和 EndNote 的基础包手工配置说明。
 
 ## 中文工科论文写作 Skill（可选）
 
