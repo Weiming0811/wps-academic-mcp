@@ -1,0 +1,17 @@
+node_modules/
+__pycache__/
+*.pyc
+*.log
+*.doc*
+*.dot*
+*.enl
+*.Data/
+*.ens
+*.pdf
+*.zip
+*.wll
+*.dll
+*.exe
+.env*
+*.local.*
+.vscode/
