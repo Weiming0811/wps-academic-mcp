@@ -101,7 +101,7 @@ try {
     }
 
     Write-Host '[3/3] Installing the Skill and adding missing Codex MCP entries.'
-    Invoke-Checked (Join-Path $destination $pyRel) @('-I','-B','-X','utf8',(Join-Path $PSScriptRoot 'configure.py'),$destination,$homeDir)
+    Invoke-Checked (Join-Path $destination $pyRel) @('-I','-B','-X','utf8',(Join-Path $PSScriptRoot 'configure.py'),$destination,$homeDir,$src)
     Write-Host 'Done. Restart Codex and invoke $chinese-thesis-writing.'
     Write-Host 'For document editing, WPS, MathType, EndNote, MATLAB and Origin must be installed and licensed separately as needed.'
     exit 0

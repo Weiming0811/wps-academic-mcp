@@ -1,4 +1,5 @@
 """Register missing entries only; keep existing TOML and user-owned skills intact."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,15 +13,40 @@ import tomllib
 NAME = "chinese-thesis-writing"
 
 
+
+# Only replace the unmodified bundled entry point. Preserve local references
+# and extra files. Normalize Git's line endings, but not whitespace or edits.
+LEGACY_ENTRY = "4b5a01db74d5d39e9eb6eeba54b7f326b44751d83d233aebb943e897b6acb618"
+
+def upgrade_skill(source, target):
+    entry = target / "SKILL.md"
+    if (target.is_symlink() or entry.is_symlink() or not entry.is_file()
+            or getattr(target, "is_junction", lambda: False)()):
+        return False
+    old = entry.read_bytes()
+    if hashlib.sha256(old.replace(b"\r\n", b"\n")).hexdigest() != LEGACY_ENTRY:
+        return False
+    new = (source / "SKILL.md").read_bytes()
+    if new.replace(b"\r\n", b"\n") == old.replace(b"\r\n", b"\n"):
+        return False
+    with tempfile.TemporaryDirectory(prefix=".skill-update-", dir=target.parent) as tmp:
+        stage = Path(tmp) / "SKILL.md"
+        stage.write_bytes(new)
+        if entry.is_symlink() or entry.read_bytes() != old:
+            return False
+        os.replace(stage, entry)
+    return True
+
+
 def toml_string(value):
     # JSON escapes are compatible here; use ASCII-free Unicode for paths.
     return json.dumps(str(value), ensure_ascii=False).replace("\x7f", r"\u007f")
 
 
-def configure(root, home):
+def configure(root, home, source=None):
     node = root / "runtime/node/node.exe"
     python = root / "runtime/python/python.exe"
-    src_skill = root / "skills" / NAME
+    src_skill = (source or root) / "skills" / NAME
     for required in (node, python, src_skill / "SKILL.md",
                      root / "mathtype-wps/server.cjs", root / "endnote-wps/server.cjs"):
         if not required.is_file():
@@ -65,7 +91,9 @@ def configure(root, home):
 
     target_skill = home / "skills" / NAME
     standard_skill = Path(os.environ.get("USERPROFILE", str(Path.home()))) / ".agents" / "skills" / NAME
-    if target_skill.exists() or target_skill.is_symlink():
+    if upgrade_skill(src_skill, target_skill):
+        print("Updated the bundled thesis Skill.")
+    elif target_skill.exists() or target_skill.is_symlink():
         print("Kept the existing Skill under CODEX_HOME.")
     elif standard_skill.exists() or standard_skill.is_symlink():
         print("Kept the existing Skill under .agents/skills.")
@@ -101,7 +129,8 @@ def configure(root, home):
 
 if __name__ == "__main__":
     try:
-        configure(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).absolute())
+        configure(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).absolute(),
+                  Path(sys.argv[3]).resolve(strict=True) if len(sys.argv) > 3 else None)
     except (OSError, ValueError, RuntimeError, TypeError, AttributeError) as exc:
         # Do not print the original TOML or its values.
         print(f"Codex setup failed: {type(exc).__name__}: {exc}", file=sys.stderr)

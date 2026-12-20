@@ -13,7 +13,7 @@
 
 | 组件 | 包含内容及首次使用 |
 | --- | --- |
-| `$chinese-thesis-writing` | 中文工科论文写作 Skill。仅写或审阅正文不依赖商业软件。 |
+| `$chinese-thesis-writing` | 中文工科论文写作 Skill。编辑本地论文时按对象调用对应 MCP。聊天起草可独立使用。 |
 | `mathtype-wps` / `endnote-wps` | WPS 公式与引用 MCP。须事先装好相应官方加载项并在 WPS 测试。 |
 | `wps-office` | [WPS Office MCP 1.0.0](https://github.com/lc2panda/wps-skills/tree/a82533662268b3245f93d8685bc45dffede048b6)，保留查找回读性能修复。须使用同一 Windows 桌面会话中的 WPS。 |
 | `matlab` | [MathWorks MATLAB MCP v0.16.2](https://github.com/matlab/matlab-mcp-server/releases/tag/v0.16.2)。需要已安装、授权的 MATLAB R2021a 或更新版本；首次工具调用才启动 MATLAB。若自动检测不到，可给 MCP 参数添加 `--matlab-root=<安装根目录>`（不含 `bin`）。 |
@@ -21,13 +21,15 @@
 
 不打包或改动 `node_repl`，不打包 WPS、MathType、EndNote、MATLAB、Origin 软件本体或授权文件。首次安装不打开论文、不启动 MATLAB 或 Origin。MCP 启动检测与实际软件中的公式、引用、作图操作是两回事，请先用样稿测试。
 
-运行文件装到当前用户的 `%LOCALAPPDATA%\WpsAcademicMcp`；安装后可移走解压目录。只补缺失的 MCP 和 Skill，已有同名设置、启停状态和其他 MCP 原样保留；改写 `config.toml` 前先备份，并支持 `CODEX_HOME`。例如已安装过基础包，可直接双击新版补装另外三项。启动脚本只为自己的 PowerShell 进程设置执行策略，不改 Windows 全局策略。
+运行文件装到当前用户的 `%LOCALAPPDATA%\WpsAcademicMcp`；安装后可移走解压目录。补装缺失的 MCP 和 Skill，并更新未改动的旧版内置 SKILL.md。已自行修改的技能入口和参考文件保持原样。已有同名设置、启停状态和其他 MCP 原样保留；改写 `config.toml` 前先备份，并支持 `CODEX_HOME`。例如已安装过基础包，可直接双击新版补装另外三项。启动脚本只为自己的 PowerShell 进程设置执行策略，不改 Windows 全局策略。
 
 以下为 MathType 和 EndNote 的基础包手工配置说明。
 
 ## 中文工科论文写作 Skill（可选）
 
-[Chinese Thesis Writing Skill](skills/chinese-thesis-writing/SKILL.md) 负责判断写什么、如何续写、怎样核对证据和排版；两个 MCP 负责在 WPS 中操作可编辑公式和原生引用。只写或审阅正文时无需配置 MCP。
+[Chinese Thesis Writing Skill](skills/chinese-thesis-writing/SKILL.md) 负责判断写什么、如何续写、怎样核对证据和排版；本地论文在 WPS MCP 中读写，示意图使用 WPS 演示，数值结果图使用 Origin，公式和引用分别使用 MathType 和 EndNote。仅在聊天中起草或讨论时可独立使用。
+
+升级已有安装时，重新运行新版安装器会保留自定义技能。若已修改过技能入口，请先比较并合并自己的规则。重启 Codex 后用样稿测试，确认读取到末段、调用了相应写工具、保存后能读到新内容。只有读取或导出记录时无法确认修改成功。
 
 在 Codex 中可让 `$skill-installer` 从本仓库安装 `skills/chinese-thesis-writing`；也可下载仓库，把整个 `chinese-thesis-writing` 文件夹（含 `references`）复制到已配置的 Codex 技能目录。若当前会话未出现新技能，重新打开 Codex。示例：
 
