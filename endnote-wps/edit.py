@@ -1,11 +1,12 @@
 import base64,tempfile,subprocess
-"""EndNote 21 local journal citations for WPS. No Office process, no library writes."""
+"""EndNote 21 journal citations. WPS edits only the scratch DOCX."""
 import sys,json,re,sqlite3,zipfile,io,os,ctypes
 from pathlib import Path
 from xml.dom import minidom
 from xml.etree import ElementTree as ET
 sys.path.insert(0,str(Path(__file__).parent))
 from inspect_docx import read_doc
+from language import correction
 
 def check(ok,msg):
     if not ok: raise ValueError(msg)
@@ -135,7 +136,11 @@ def verify():
         if got!=wanted:errors.append(f'Unexpected numbering at citation {i}')
     if len(block)!=len(ids):errors.append('Bibliography count mismatch')
     for n,(p,rid) in enumerate(zip(block,ids),1):
-        if record(rid)['title'].strip().casefold() not in txt(p).casefold() or not txt(p).strip().startswith(f'[{n}]'):errors.append(f'Bibliography mismatch at {n}')
+        entry, line = record(rid), txt(p)
+        if entry['title'].strip().casefold() not in line.casefold() or not line.strip().startswith(f'[{n}]'):
+            errors.append(f'Bibliography mismatch at {n}')
+        if correction(line, entry):
+            errors.append(f'Author abbreviation language mismatch at [{n}]')
     return dict(valid=not errors,issues=errors,citations=len(citations),groups=[x[1] for x in citations],labels=[x[2] for x in citations],record_ids=[i for x in citations for i in x[1]],bibliography_ids=ids)
 
 def native(groups,settings,out):
@@ -154,7 +159,7 @@ def native(groups,settings,out):
     if not variables: variables=[settings.documentElement.appendChild(settings.createElement('w:docVars'))]
     for t in items(settings,'docVar'):
         if t.getAttribute('w:name') in ('EN.Layout','EN.Libraries'):t.parentNode.removeChild(t)
-    if not groups:return [],[]
+    if not groups:return [],[],[]
     folder=Path.home()/'Documents'/'EndNote'/'Styles'
     style=Path(os.environ.get('ENDNOTE_STYLE') or folder/' GBT7714 中文.ens')
     if not os.environ.get('ENDNOTE_STYLE') and not style.is_file():
@@ -165,10 +170,13 @@ def native(groups,settings,out):
     layout='<ENLayout><Style>'+escape(style.stem)+'</Style><LeftDelim>{</LeftDelim><RightDelim>}</RightDelim><FontName>宋体</FontName><FontSize>10.5</FontSize><ReflistTitle></ReflistTitle><StartingRefnum>1</StartingRefnum><FirstLineIndent>0</FirstLineIndent><HangingIndent>720</HangingIndent><LineSpacing>0</LineSpacing><SpaceAfter>0</SpaceAfter><HyperlinksEnabled>0</HyperlinksEnabled><HyperlinksVisible>0</HyperlinksVisible><EnableBibliographyCategories>0</EnableBibliographyCategories></ENLayout>'
     with tempfile.TemporaryDirectory(prefix='en21-',dir=out.parent) as work:
         folder=Path(work)
-        (folder/'input.json').write_text(json.dumps(dict(text='\r'.join(rows),layout=layout)),encoding='utf8')
+        records=[{k:r.get(k) for k in ('title','language')} for r in
+                 (record(i) for i in dict.fromkeys(i for g in groups for i in g))]
+        (folder/'input.json').write_text(json.dumps(dict(text='\r'.join(rows),layout=layout,records=records)),encoding='utf8')
         ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
-        result=subprocess.run([str(ps),'-NoProfile','-NonInteractive','-File',str(Path(__file__).with_name('native.ps1')),'-Job',work],capture_output=True,timeout=85,creationflags=subprocess.CREATE_NO_WINDOW)
+        result=subprocess.run([str(ps),'-NoProfile','-NonInteractive','-File',str(Path(__file__).with_name('native.ps1')),'-Job',work,'-Python',sys.executable],capture_output=True,timeout=85,creationflags=subprocess.CREATE_NO_WINDOW)
         check(result.returncode==0,'Native CWYW failed: '+result.stderr.decode('utf8','replace')[:450])
+        edits=json.loads((folder/'edits.json').read_text(encoding='utf8'))
         with zipfile.ZipFile(folder/'format.docx') as z:
             doc=minidom.parseString(z.read('word/document.xml'))
             actual=minidom.parseString(z.read('word/settings.xml'))
@@ -181,7 +189,7 @@ def native(groups,settings,out):
         for p in paras:
             for st in items(p,'pStyle'):st.parentNode.removeChild(st)
         doc=source
-        return [[doc.importNode(x,True) for x in row[0]] for row in data],[doc.importNode(p,True) for p in paras]
+        return [[doc.importNode(x,True) for x in row[0]] for row in data],[doc.importNode(p,True) for p in paras],sorted(x['number'] for x in edits)
 
 def process(a,op):
     global db,key,doc
@@ -253,7 +261,7 @@ def process(a,op):
                 groups.pop(i)
             else:groups[i]=newids
         check('word/settings.xml' in names,'WPS settings required')
-        fields,paras=native(groups,settings,out)
+        fields,paras,corrected=native(groups,settings,out)
         for old,newfield in zip(spans,fields):change(old,newfield)
         if block:change(block,paras)
         else:
@@ -271,11 +279,8 @@ def process(a,op):
                 data=new if k.filename=='word/document.xml' else settings_xml if k.filename=='word/settings.xml' else z.read(k)
                 dest.writestr(k,data)
         with out.open('xb') as f:f.write(buf.getbuffer())
-        result.update(output_path=str(out),format='GBT7714 中文',native_refresh=bool(groups))
+        result.update(output_path=str(out),format='GBT7714 中文',native_refresh=bool(groups),language_corrected=corrected)
         return result
 if __name__=='__main__':
     try:print(json.dumps(process(json.load(sys.stdin),sys.argv[1]),ensure_ascii=False))
     except Exception as exc:sys.exit(str(exc) or type(exc).__name__)
-
-
-

@@ -1,1 +1,1 @@
-{"name":"wps-academic-mcp","private":true,"version":"2.1.0","engines":{"node":">=20"},"scripts":{"test":"node test.cjs","endnote":"node endnote-wps/server.cjs","mathtype":"node mathtype-wps/server.cjs"},"dependencies":{"@modelcontextprotocol/sdk":"1.32.2"}}
+{"name":"wps-academic-mcp","private":true,"version":"2.2.0","engines":{"node":">=20"},"scripts":{"test":"node test.cjs","endnote":"node endnote-wps/server.cjs","mathtype":"node mathtype-wps/server.cjs"},"dependencies":{"@modelcontextprotocol/sdk":"1.32.2"}}

@@ -5,7 +5,7 @@
 | 服务 | 能做什么 | 详细说明 |
 | --- | --- | --- |
 | `mathtype-wps` | 列出、插入和替换 MathType OLE 公式；给独立公式添加按章右编号及交叉引用 | [5 个公式工具](mathtype-wps/README.md) |
-| `endnote-wps` | 搜索本地 EndNote 库，检查、插入、替换、删除单篇或成组引文，重排编号和参考文献 | [10 个引用工具](endnote-wps/README.md) |
+| `endnote-wps` | 搜索本地 EndNote 库，检查、插入、替换、删除单篇或成组引文，重排编号和参考文献，随后用 WPS 按语种校正“等”和“et al.” | [10 个引用工具](endnote-wps/README.md) |
 
 ## Windows 一键部署（推荐）
 
