@@ -15,24 +15,30 @@ const definitions = {
 definitions.right={name:'wps_mathtype_insert_right',description:'Legacy fixed labels only when explicitly requested. For standalone formulas use wps_mathtype_native. Insert a centered editable MathType equation on a dedicated paragraph with a fixed right-aligned label, e.g. (4-1). Supply a bare unique marker, or the same label already after a tab. No automatic sequence.',properties:{...definitions.insert.properties,number:{type:'string',description:'Equation label, e.g. (4-1)'}}};
 const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_]{0,29}$'};
 const marker=definitions.insert.properties.marker;
-const specs={chapter:{marker,chapter:{type:'integer',minimum:1,maximum:9999}},insert:{marker,id,latex:tex},before:{before_id:id,id,latex:tex},ref:{marker,id},delete:{id},retarget:{from:id,id}};
-definitions.native={name:'wps_mathtype_native',description:'Default for standalone thesis formulas. Use wps_mathtype_insert for inline prose symbols. MathType native right-numbered equations with chapter breaks and linked REF fields. Use chapter at a dedicated [[MT:tag]] marker, insert at another, ref at an inline marker. before inserts ahead of an existing id. retarget references from old id to id before deleting. Empty operations refresh. New DOCX only.',properties:{input_path:file,output_path:file,operations:{type:'array',maxItems:60,items:{oneOf:Object.entries(specs).map(([kind,p])=>({type:'object',properties:{kind:{type:'string',enum:[kind]},...p},required:['kind',...Object.keys(p)],additionalProperties:false}))}}}};
+const specs={
+ inline:{marker,latex:tex},
+ bind:{id,shape_index:definitions.replace.properties.shape_index,expected_start:definitions.replace.properties.expected_start},
+ chapter:{marker,chapter:{type:'integer',minimum:1,maximum:9999}},insert:{marker,id,latex:tex},before:{before_id:id,id,latex:tex},ref:{marker,id},delete:{id},retarget:{from:id,id}};
+definitions.native={name:'wps_mathtype_native',description:'Default for standalone thesis formulas. Use wps_mathtype_insert for inline prose symbols. MathType native right-numbered equations with chapter breaks and linked REF fields. Use chapter at a dedicated [[MT:tag]] marker, insert at another, ref at an inline marker. before inserts ahead of an existing id. retarget references from old id to id before deleting. Use inline for prose symbols in the same batch. Use bind first to name an existing native equation by shape_index and expected_start from list. Empty operations refresh. New DOCX only.',properties:{input_path:file,output_path:file,operations:{type:'array',maxItems:60,items:{oneOf:Object.entries(specs).map(([kind,p])=>({type:'object',properties:{kind:{type:'string',enum:[kind]},...p},required:['kind',...Object.keys(p)],additionalProperties:false}))}}}};
 function validateTex(args){
    if(typeof args.latex!=='string'||!/^[\x20-\x7e]{1,2048}$/.test(args.latex)||!args.latex.trim()||args.latex.includes('$')||/\\(?:input|include|write|openout|read|usepackage|catcode|csname|def|newcommand)\b/i.test(args.latex))throw Error('Use a single compatible ASCII TeX expression without delimiters or file/macro commands.');
 }
 function nativeArgs(args){
  if(!Array.isArray(args.operations)||args.operations.length>60)throw Error('Expected up to 60 operations');
  for(const op of args.operations){
-  if(!op||!Object.hasOwn(specs,op.kind)||Object.keys(op).length!==1+Object.keys(specs[op.kind]).length)throw Error('Unexpected operation');
+  if(!op||typeof op.kind!=='string'||!Object.hasOwn(specs,op.kind)||Object.keys(op).length!==1+Object.keys(specs[op.kind]).length)throw Error('Unexpected operation');
   for(const [k,p] of Object.entries(specs[op.kind])){
    if(k==='latex')validateTex(op);
+   else if(k==='shape_index'||k==='expected_start'){
+    if(!Number.isSafeInteger(op[k])||op[k]<p.minimum)throw Error('Invalid '+k);
+   }
    else if(k==='chapter'){if(!Number.isSafeInteger(op[k])||op[k]<1||op[k]>9999)throw Error('Invalid chapter');}
    else if(typeof op[k]!=='string'||!new RegExp(p.pattern).test(op[k]))throw Error('Invalid '+k);
   }
   if(op.kind==='before')op.kind='insert';
  }
 }
-const server = new Server({name:'mathtype-wps',version:'2.0.0'},{capabilities:{tools:{}}});
+const server = new Server({name:'mathtype-wps',version:'2.1.0'},{capabilities:{tools:{}}});
 server.setRequestHandler(ListToolsRequestSchema,async()=>({tools:Object.values(definitions).map(({properties,...tool})=>({...tool,inputSchema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}))}));
 function checkFile(x){
  if(typeof x!=='string'||!/^[a-z]:[\\/][^:*?"<>|\r\n]+\.docx$/i.test(x)||/[\x00-\x1f]/.test(x))throw Error('An absolute local-drive .docx path is required.');
@@ -42,13 +48,16 @@ function run(action,args){
  return new Promise((resolve,reject)=>{
  const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
  const child=spawn(ps,['-NoProfile','-NonInteractive','-STA','-ExecutionPolicy','Bypass','-File',path.join(__dirname,action==='native'?'native.ps1':'bridge.ps1'),'-Action',action],{windowsHide:true,stdio:['pipe','pipe','pipe']});
- let stdout='',stderr=''; const timer=setTimeout(()=>child.kill(),120000);
+ let stdout='',stderr=''; const deadline=action==='native'?Math.min(900000,120000+args.operations.length*15000):120000;
+ let timedOut=false;
+ const timer=setTimeout(()=>{timedOut=true;child.kill()},deadline);
  child.stdout.setEncoding('utf8').on('data',x=>stdout+=x);
  child.stderr.setEncoding('utf8').on('data',x=>stderr+=x);
  child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify(args),'utf8');
  child.once('error',e=>{clearTimeout(timer);reject(e)});
  child.once('close',code=>{
-  clearTimeout(timer); if(code!==0){reject(Error(stderr.trim()||'WPS or MathType timed out or stopped.'));return}
+  clearTimeout(timer); if(timedOut){reject(Error('MathType bridge timed out. Use a smaller batch and check that WPS is responsive.'));return}
+  if(code!==0){reject(Error(stderr.trim()||'WPS or MathType timed out or stopped.'));return}
   try{resolve(JSON.parse(stdout.trim()))}catch{reject(Error('No verified JSON result from WPS bridge.'))}
  });
  });
@@ -81,5 +90,3 @@ server.setRequestHandler(CallToolRequestSchema, async ({params})=>{
  }finally{busy=false}
 });
 server.connect(new StdioServerTransport()).catch(err=>{console.error(err);process.exitCode=1});
-
-

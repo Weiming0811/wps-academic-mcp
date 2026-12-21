@@ -89,6 +89,7 @@ codex mcp list
 [mcp_servers.mathtype-wps]
 command = 'C:\Program Files\nodejs\node.exe'
 args = ['D:\Tools\wps-academic-mcp\mathtype-wps\server.cjs']
+tool_timeout_sec = 300
 
 [mcp_servers.endnote-wps]
 command = 'C:\Program Files\nodejs\node.exe'

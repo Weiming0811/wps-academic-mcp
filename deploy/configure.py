@@ -62,7 +62,7 @@ def configure(root, home, source=None):
 
     addons = root / "addons"
     specs = {
-        "mathtype-wps": (node, [root / "mathtype-wps/server.cjs"], []),
+        "mathtype-wps": (node, [root / "mathtype-wps/server.cjs"], ["tool_timeout_sec = 300"]),
         "endnote-wps": (node, [root / "endnote-wps/server.cjs"], []),
         "wps-office": (node, [addons / "wps-office/dist/index.js"], []),
         "matlab": (
