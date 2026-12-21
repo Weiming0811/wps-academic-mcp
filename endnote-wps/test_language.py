@@ -69,5 +69,31 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(plan(row,[rec]),[])
         self.assertEqual(plan(row.replace('58(6)','58'),[dict(rec,electronic_resource_number='')]),[])
 
+    def test_full_ranges_after_native_refresh(self):
+        for full, short, target in [
+            ('121-129，267', '121-9，267', '121-129，267'),
+            ('185-193,204', '185-93,204', '185-193，204'),
+            ('205-215', '205-15', '205-215'),
+            ('1460-1503', '1460–503', '1460-1503'),
+            ('7931-7938', '7931-8', '7931-7938'),
+            ('2299-2321', '2299-321', '2299-2321'),
+        ]:
+            with self.subTest(full=full):
+                rec = dict(title='研究', secondary_title='期刊', year='2024', volume='55', pages=full)
+                line = '[1] A. 研究 [J]. 期刊, 2024, 55(1): ' + short + '.'
+                e, = plan(line, [rec])
+                self.assertEqual((e['kind'], e['old'], e['new']), ('pages', short, target))
+                self.assertEqual(plan(line.replace(short, target), [rec]), [])
+
+    def test_no_guessing_or_partial_matches(self):
+        for full, shown in [
+            ('205-215', '205-16'), ('205-215', '201-15'), ('205-215', '205-15,3'),
+            ('205-215,223', '205-15'), ('205-215,223', '205-15,4'), ('205-15', '205-5'),
+            ('174', '174'), ('', '205-15'), ('e12-e19', '12-9'), ('205-215', '205-215'),
+        ]:
+            with self.subTest(full=full, shown=shown):
+                rec = dict(title='A', secondary_title='B', year='2024', volume='55', pages=full)
+                self.assertEqual(plan('[1] X. A [J]. B, 2024, 55: '+shown+'.', [rec]), [])
+
 if __name__ == '__main__':
     unittest.main()

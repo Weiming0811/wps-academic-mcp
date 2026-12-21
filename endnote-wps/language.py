@@ -50,6 +50,9 @@ def correction(line, record):
 ISSUE = {'10.1007/s10462-025-11187-w': ('2025', '58', '174', '6')}
 
 
+PAGE_RANGE = re.compile(r'([0-9]{1,10})\s*[-–]\s*([0-9]{1,10})(?:\s*[,，]\s*([0-9]{1,10}))?')
+
+
 def corrections(line, record):
     """Offsets refer to the untouched line. Only change confirmed journal fields."""
     fix = correction(line, record)
@@ -80,14 +83,23 @@ def corrections(line, record):
             and (record.get('number') or '') in ('', known[3])
             and not re.search(r'[(（]', tail[match.end('vol'):match.start('pages')])):
         yield ('issue', start + match.start('vol'), match['vol'], match['vol']+'('+known[3]+')')
-    # Some numeric styles also abbreviate the non-contiguous page after
-    # the comma. Require each rendered component to be a matching suffix.
-    full = re.fullmatch(r'(\d+)\s*[-–]\s*(\d+)\s*[,，]\s*(\d+)', (record.get('pages') or '').strip())
-    shown = re.fullmatch(r'(\d+)\s*[-–]\s*(\d+)\s*[,，]\s*(\d+)', match['pages'])
-    if full and shown and full[1] == shown[1] and full[2].endswith(shown[2]) and full[3].endswith(shown[3]):
-        if shown[3] != full[3]:
-            sep = '，' if language(record) == 'zh' else ', '
-            yield ('pages', start+match.start('pages'), match['pages'], full[1]+'-'+full[2]+sep+full[3])
+    # Trust only the complete Pages field. Never reconstruct missing digits
+    # from the starting page, a reference number, or a single article ID.
+    full = PAGE_RANGE.fullmatch((record.get('pages') or '').strip())
+    shown = PAGE_RANGE.fullmatch(match['pages'])
+    if not full or not shown or full[1] != shown[1] or int(full[2]) < int(full[1]):
+        return
+    if not full[2].endswith(shown[2]) or bool(full[3]) != bool(shown[3]):
+        return
+    if full[3] and not full[3].endswith(shown[3]):
+        return
+    if full.groups() == shown.groups():
+        return
+    target = full[1] + '-' + full[2]
+    if full[3]:
+        target += ('，' if language(record) == 'zh' else ', ') + full[3]
+    yield ('pages', start + match.start('pages'), match['pages'], target)
+
 
 def offsets(s):
     # WPS character offsets use UTF-16 code units.
