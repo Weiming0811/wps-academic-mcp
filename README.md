@@ -94,6 +94,7 @@ tool_timeout_sec = 300
 [mcp_servers.endnote-wps]
 command = 'C:\Program Files\nodejs\node.exe'
 args = ['D:\Tools\wps-academic-mcp\endnote-wps\server.cjs']
+tool_timeout_sec = 300
 
 [mcp_servers.endnote-wps.env]
 # 默认调用 PATH 中的 python.exe；可用 Get-Command python.exe 查实际路径
@@ -165,3 +166,11 @@ LaTeX 使用单条 MathType 兼容表达式，不带 `$` 定界符，不带文�
 | 调用超时 | 先确认结果文件和 WPS 状态，不要直接重跑写操作。关闭非必要的对话框，从小型样稿和单条操作起步。 |
 
 两套 MCP 都不会覆盖输入或已存在的输出。建议每次写入保留一个独立的版本，确认全文后再手动决定是否替换正式文档。当前仓库未声明开源许可证；上游软件、加载项和样式按各自许可使用。
+
+## 2.3.0 更新说明
+
+- EndNote 21 在调用 CWYW 前等待目标库就绪，支持跨多个数据块的合并引用，刷新后校正续页、已核实的期号和刊名转义。见 [EndNote 使用说明](endnote-wps/README.md)。
+- WPS 的只查找模式不写入，替换结果返回命中数，当前文档返回页数。
+- Origin 2024 使用独立的自动化实例。先用 load_project 打开已有文件，退出前用 save_project 显式保存 OPJU。不会接管前台工程。数值列写入后回读，单图和批量导出均检查输出文件。位图按比例放在指定像素大小的白色画布上，保存指定 DPI，避免占用剪贴板。
+- 位图和 SVG 导出默认检查 Origin 为中文标签额外绘制的顶线。识别仅限文字之后紧邻、方向与位置匹配的短线。保留有意使用的上划线时请传 `clean_cjk=false`。OPJU、PDF、EPS、EMF 保持 Origin 原生显示，需自行检查。位图渲染依赖已固定版本的 resvg-py。
+- 全新安装的客户端超时为 EndNote 300 秒、MathType 300 秒、WPS 120 秒、Origin 180 秒。安装器保留已有的同名配置。升级旧版时请将旧安装路径指向新版对应文件，核对超时并重启 Codex。Origin 应启动安装目录下的 `addons/origin/run.py`。

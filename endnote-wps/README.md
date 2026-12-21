@@ -1,4 +1,4 @@
-# endnote-wps 2.2
+# endnote-wps 2.3
 WPS 文字 / EndNote 21。原 server.cjs 启动配置不变，重新连接后共 10 个工具。
 本地只读查询 .enl 相邻的 .Data/sdb/sdb.eni。请先在 EndNote 21 打开对应库。样式取自当前用户 Documents/EndNote/Styles 下的“GBT7714 中文.ens”（兼容带前导空格的文件名）。可通过 ENDNOTE_STYLE 指定本地样式路径。
 所有写操作仅接受已保存的本机 DOCX，输出到新的 output_path。不会改动输入。原生刷新会创建独立的隐藏 WPS 窗口，仅在临时文档中加载 EndNote 21 官方模板，调用 Project.EndNoteMacros.ENFormatBibliography。将生成的域、参考文献和 EN.Layout、EN.Libraries 写入输出，再核对库标识、记录、编号和题名。无需手动刷新。请串行调用。最后一处引文删除后清空文末域，无须启动插件。
@@ -20,3 +20,11 @@ WPS 文字 / EndNote 21。原 server.cjs 启动配置不变，重新连接后共
 - 升级时同时更新本目录的 Python、PowerShell 和 Node.js 文件。离线测试命令为 `python -B endnote-wps/test_language.py`。
 
 适用于同库、正文、数字顺序制期刊记录。修订、跨库、脚注、附加页码、复杂嵌套、带书签或超链接的文末域等可能拒绝处理。非引文内容不会交给插件。输出不覆盖原文件。首次使用请核对文档版式。
+
+### 2.3 刷新与校验
+
+- 刷新前根据传入的本地 .enl 路径检查 EndNote 21。如果目标库尚未显示，使用 Windows 文件关联请求打开，最多等待 35 秒。请确保 .enl 关联 EndNote 21。输出前仍逐个比对库标识和记录号。遇到本次隐藏 WPS 弹出的选库对话框时取消并报告，避免无限等待。原生操作 210 秒，服务端 275 秒，客户端建议 300 秒。
+- 长篇合并引用可以有多个 EN.CITE.DATA 域。先拼接字节再解码，避免中文字符或记录号被分段。沿用既有文末段落缩进、行距和基础字体设置。
+- 仅当题名、期刊、年、卷和页码片段匹配时，依据 Pages 补全被截短的独立续页。连续区间末页的常规缩写保留。还会清理刊名中误显示的 &amp;amp;。期号例外按 DOI、年、卷、文章号匹配，[Crossref 记录](https://api.crossref.org/works/10.1007/s10462-025-11187-w)对应第 58 卷第 6 期、文章号 174。文献重排后规则仍有效。
+- language_corrected 报告作者缩写，bibliography_corrected 报告页码、期号和刊名。校验工具对同一组规则做只读检查。不会写入 EndNote 库，也不会修改 WPS 插件菜单本身。手动刷新后请用 MCP 再次更新。
+- 运行 `python -B -m unittest discover -s endnote-wps` 执行离线测试。Windows 实机验证应使用独立测试文档和本机文献库，连续刷新并比较域、编号和完整著录信息。

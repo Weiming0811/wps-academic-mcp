@@ -6,7 +6,8 @@ from xml.dom import minidom
 from xml.etree import ElementTree as ET
 sys.path.insert(0,str(Path(__file__).parent))
 from inspect_docx import read_doc
-from language import correction
+from language import corrections
+from worker import prepare, run_worker
 
 def check(ok,msg):
     if not ok: raise ValueError(msg)
@@ -72,17 +73,18 @@ def scan():
             if k.tagName=='w:instrText' and stack:stack[-1][1]+=val(k)
             if k.tagName!='w:fldChar':continue
             typ=k.getAttribute('w:fldCharType')
-            if typ=='begin':stack.append([x,'',None])
+            if typ=='begin':stack.append([x,'',None,[]])
             elif typ=='separate' and stack:stack[-1][2]=x
             elif typ=='end':
                 check(stack,'Unbalanced fields')
-                start,code,sep=stack.pop()
+                start,code,sep,chunks=stack.pop()
+                if chunks:code=code.rstrip()+' '+b''.join(chunks).rstrip(b'\0').decode('utf8')
                 code=code.strip()
                 if not re.match(r'ADDIN\s+EN\.',code,re.I):continue
                 if code=='ADDIN EN.CITE.DATA' and stack:
                     data=items(start,'fldData')
                     check(len(data)==1 and stack[-1][1].strip()=='ADDIN EN.CITE','Unsupported nested field')
-                    stack[-1][1]+=' '+base64.b64decode(val(data[0])).rstrip(b'\0').decode('utf8')
+                    stack[-1][3].append(base64.b64decode(val(data[0])))
                     continue
                 check(not stack and sep and start.parentNode.tagName=='w:p' and x.parentNode.tagName=='w:p','Nested or malformed EndNote field')
                 if code=='ADDIN EN.REFLIST':
@@ -100,7 +102,7 @@ def scan():
                 check(group and len(set(group))==len(group),'Invalid group')
                 seq=els(x.parentNode)
                 span=seq[seq.index(start):seq.index(x)+1]
-                check(all(z.tagName=='w:r' and all(y.tagName in ('w:rPr','w:t','w:instrText','w:fldChar') for y in els(z)) for z in span) and len([y for z in span for y in items(z,'fldChar')]) in (3,6),'Complex citation structure')
+                check(all(z.tagName=='w:r' and all(y.tagName in ('w:rPr','w:t','w:instrText','w:fldChar') for y in els(z)) for z in span) and len([y for z in span for y in items(z,'fldChar')]) ==3*(1+len(chunks)),'Complex citation structure')
                 check(not txt(start) and not txt(x) and not txt(sep),'Shared field boundary')
                 found.append((span,group,''.join(map(txt,span)),titles))
     check(not stack and len(bib)<=1,'Unbalanced fields or multiple bibliographies')
@@ -139,8 +141,8 @@ def verify():
         entry, line = record(rid), txt(p)
         if entry['title'].strip().casefold() not in line.casefold() or not line.strip().startswith(f'[{n}]'):
             errors.append(f'Bibliography mismatch at {n}')
-        if correction(line, entry):
-            errors.append(f'Author abbreviation language mismatch at [{n}]')
+        for kind, *_ in corrections(line, entry):
+            errors.append(f'Bibliography {kind} mismatch at [{n}]')
     return dict(valid=not errors,issues=errors,citations=len(citations),groups=[x[1] for x in citations],labels=[x[2] for x in citations],record_ids=[i for x in citations for i in x[1]],bibliography_ids=ids)
 
 def native(groups,settings,out):
@@ -170,12 +172,11 @@ def native(groups,settings,out):
     layout='<ENLayout><Style>'+escape(style.stem)+'</Style><LeftDelim>{</LeftDelim><RightDelim>}</RightDelim><FontName>宋体</FontName><FontSize>10.5</FontSize><ReflistTitle></ReflistTitle><StartingRefnum>1</StartingRefnum><FirstLineIndent>0</FirstLineIndent><HangingIndent>720</HangingIndent><LineSpacing>0</LineSpacing><SpaceAfter>0</SpaceAfter><HyperlinksEnabled>0</HyperlinksEnabled><HyperlinksVisible>0</HyperlinksVisible><EnableBibliographyCategories>0</EnableBibliographyCategories></ENLayout>'
     with tempfile.TemporaryDirectory(prefix='en21-',dir=out.parent) as work:
         folder=Path(work)
-        records=[{k:r.get(k) for k in ('title','language')} for r in
+        records=[{k:r.get(k) for k in ('title','language','secondary_title','year','volume','number','pages','electronic_resource_number')} for r in
                  (record(i) for i in dict.fromkeys(i for g in groups for i in g))]
         (folder/'input.json').write_text(json.dumps(dict(text='\r'.join(rows),layout=layout,records=records)),encoding='utf8')
         ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
-        result=subprocess.run([str(ps),'-NoProfile','-NonInteractive','-File',str(Path(__file__).with_name('native.ps1')),'-Job',work,'-Python',sys.executable],capture_output=True,timeout=85,creationflags=subprocess.CREATE_NO_WINDOW)
-        check(result.returncode==0,'Native CWYW failed: '+result.stderr.decode('utf8','replace')[:450])
+        run_worker([str(ps),'-NoProfile','-NonInteractive','-File',str(Path(__file__).with_name('native.ps1')),'-Job',work,'-Python',sys.executable],folder)
         edits=json.loads((folder/'edits.json').read_text(encoding='utf8'))
         with zipfile.ZipFile(folder/'format.docx') as z:
             doc=minidom.parseString(z.read('word/document.xml'))
@@ -189,7 +190,7 @@ def native(groups,settings,out):
         for p in paras:
             for st in items(p,'pStyle'):st.parentNode.removeChild(st)
         doc=source
-        return [[doc.importNode(x,True) for x in row[0]] for row in data],[doc.importNode(p,True) for p in paras],sorted(x['number'] for x in edits)
+        return [[doc.importNode(x,True) for x in row[0]] for row in data],[doc.importNode(p,True) for p in paras],edits
 
 def process(a,op):
     global db,key,doc
@@ -261,7 +262,30 @@ def process(a,op):
                 groups.pop(i)
             else:groups[i]=newids
         check('word/settings.xml' in names,'WPS settings required')
+        if groups:
+            db.rollback()
+            prepare(local(a['library_path'],'.enl'))
+            db.execute('BEGIN')
         fields,paras,corrected=native(groups,settings,out)
+        if block:
+            # Carry over paragraph layout and the existing bibliography typeface.
+            for j, para in enumerate(paras):
+                donor=block[min(j,len(block)-1)]
+                old=next((el for el in els(donor) if el.tagName=='w:pPr'),None)
+                if old is None:continue
+                for prop in [el for el in els(para) if el.tagName=='w:pPr']:para.removeChild(prop)
+                para.insertBefore(old.cloneNode(True),para.firstChild)
+                for r in items(para,'r'):
+                    if not items(r,'t'):continue
+                    rp=next(iter(items(r,'rPr')),None)
+                    if rp is None:
+                        rp=el('rPr')
+                        r.insertBefore(rp,r.firstChild)
+                    for tag in ('rFonts','sz','szCs'):
+                        donor_value=next(iter(items(old,tag)),None)
+                        if donor_value is not None:
+                            for prev in items(rp,tag):rp.removeChild(prev)
+                            rp.appendChild(donor_value.cloneNode(True))
         for old,newfield in zip(spans,fields):change(old,newfield)
         if block:change(block,paras)
         else:
@@ -279,7 +303,7 @@ def process(a,op):
                 data=new if k.filename=='word/document.xml' else settings_xml if k.filename=='word/settings.xml' else z.read(k)
                 dest.writestr(k,data)
         with out.open('xb') as f:f.write(buf.getbuffer())
-        result.update(output_path=str(out),format='GBT7714 中文',native_refresh=bool(groups),language_corrected=corrected)
+        result.update(output_path=str(out),format='GBT7714 中文',native_refresh=bool(groups),language_corrected=sorted(x["number"] for x in corrected if x["kind"]=="language"),bibliography_corrected=[{"number":x["number"],"kind":x["kind"]} for x in reversed(corrected) if x["kind"]!="language"])
         return result
 if __name__=='__main__':
     try:print(json.dumps(process(json.load(sys.stdin),sys.argv[1]),ensure_ascii=False))

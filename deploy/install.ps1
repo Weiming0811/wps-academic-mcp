@@ -26,7 +26,7 @@ try {
     if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is missing.' }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $src = Split-Path -Parent $PSScriptRoot
-    $version = '2.2.0-deploy.1'
+    $version = '2.3.0-deploy.1'
     $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
     if (-not [IO.Path]::IsPathRooted($homeDir)) { throw 'CODEX_HOME must be an absolute path.' }
 

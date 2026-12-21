@@ -44,5 +44,30 @@ class LanguageTests(unittest.TestCase):
             plan('[2] X, 等. Title [J].', [{'title': 'Title'}])
 
 
+
+    def test_journal_metadata_and_repeat(self):
+        from language import corrections
+        rec = dict(title='研究', secondary_title='期刊', year='2024',volume='55')
+        for full, short in [('42-51,59','42-51,9'), ('206-214，227','206-14，27'),
+                            ('326-334，354','326-34，54'), ('348-357，385','348-57，85')]:
+            row = '[1] 作者. 研究 [J]. 期刊, 2024, 55(6): '+short+'.'
+            r = dict(rec,pages=full)
+            edit, = plan(row,[r])
+            self.assertEqual(edit['new'],full.replace(',','，'))
+            self.assertEqual(list(corrections(row.replace(short,edit['new']),r)), [])
+            self.assertEqual(plan(row,[dict(rec,pages='123-135,139')]),[])
+        rec = dict(title='Title',year='2025',volume='58',secondary_title='A &amp; B',
+                   electronic_resource_number='10.1007/s10462-025-11187-w',number='')
+        row = '[1] A, 等. Title [J]. A &amp; B, 2025, 58: 174.'
+        edits = plan(row,[rec])
+        self.assertEqual([e['kind'] for e in edits], ['issue','journal','language'])
+        for e in edits:
+            pos=e['start']
+            self.assertEqual(row[pos:pos+len(e['old'])],e['old'])
+            row=row[:pos]+e['new']+row[pos+len(e['old']):]
+        self.assertEqual(row,'[1] A, et al. Title [J]. A & B, 2025, 58(6): 174.')
+        self.assertEqual(plan(row,[rec]),[])
+        self.assertEqual(plan(row.replace('58(6)','58'),[dict(rec,electronic_resource_number='')]),[])
+
 if __name__ == '__main__':
     unittest.main()

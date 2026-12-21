@@ -23,6 +23,9 @@ try{
  $d.SaveAs2($dest,12)
  $d.AttachedTemplate=$tpl
  if($w.Documents.Count -ne 1 -or $w.Visible -or $w.ActiveDocument.FullName -ne $dest -or $d.AttachedTemplate.FullName -ne $tpl){throw 'Document isolation check failed'}
+ $handle=$w.Hwnd
+ if(!$handle){$handle=$d.ActiveWindow.Hwnd}
+ if($handle){[IO.File]::WriteAllText((Join-Path $jobdir 'hwnd.txt'),[string]$handle)}
  [void]$w.Run('Project.EndNoteMacros.ENFormatBibliography')
  if($d.Fields.Count -lt 2){throw 'No native bibliography produced'}
  # Use WPS ranges only inside the native bibliography result. Patching
@@ -43,9 +46,9 @@ try{
   if($part.Text -cne $edit.old){throw 'Unexpected bibliography text at target'}
   # WPS can include the enclosing EN.REFLIST when querying a subrange.
   foreach($field in $part.Fields){
-   if($field.Code.Start -ne $fields[0].Code.Start){throw 'Nested field in author abbreviation'}
+   if($field.Code.Start -ne $fields[0].Code.Start){throw 'Nested field in bibliography text'}
   }
-  $style=$d.Range(($left-1),$left).Font.Duplicate
+  $style=$d.Range($left,($left+1)).Font.Duplicate
   $part.Text=$edit.new
   $d.Range($left,($left+$edit.new.Length)).Font=$style
  }

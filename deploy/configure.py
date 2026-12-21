@@ -63,15 +63,15 @@ def configure(root, home, source=None):
     addons = root / "addons"
     specs = {
         "mathtype-wps": (node, [root / "mathtype-wps/server.cjs"], ["tool_timeout_sec = 300"]),
-        "endnote-wps": (node, [root / "endnote-wps/server.cjs"], []),
-        "wps-office": (node, [addons / "wps-office/dist/index.js"], []),
+        "endnote-wps": (node, [root / "endnote-wps/server.cjs"], ["tool_timeout_sec = 300"]),
+        "wps-office": (node, [addons / "wps-office/dist/index.js"], ["tool_timeout_sec = 120"]),
         "matlab": (
             addons / "matlab/matlab-mcp-server-windows-x64.exe",
             ["--matlab-session-mode=new", "--matlab-display-mode=nodesktop",
              "--initialize-matlab-on-startup=false", "--disable-telemetry=true"],
             ['env_vars = ["WINDIR"]', 'startup_timeout_sec = 30'],
         ),
-        "origin-pro": (python, ["-I", "-B", addons / "origin/run.py"], []),
+        "origin-pro": (python, ["-I", "-B", addons / "origin/run.py"], ["startup_timeout_sec = 35", "tool_timeout_sec = 180", 'disabled_tools = ["run_labtalk"]']),
     }
     lines = []
     for name, (command, args, settings) in specs.items():

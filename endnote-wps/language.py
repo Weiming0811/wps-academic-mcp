@@ -44,6 +44,51 @@ def correction(line, record):
     return None
 
 
+
+# DOI is independent of library record ID and citation order. Never infer an
+# issue from volume/year alone. Crossref: https://doi.org/10.1007/s10462-025-11187-w
+ISSUE = {'10.1007/s10462-025-11187-w': ('2025', '58', '174', '6')}
+
+
+def corrections(line, record):
+    """Offsets refer to the untouched line. Only change confirmed journal fields."""
+    fix = correction(line, record)
+    if fix:
+        yield ('language', *fix)
+    title = re.escape(record['title'].strip())
+    anchor = re.search(title + r'\s*\[J(?:/OL)?\]\s*[.。]\s*', line, re.I)
+    if not anchor:
+        return
+    tail = line[anchor.end():]
+    journal = (record.get('secondary_title') or '').strip()
+    clean = journal.replace('&amp;', '&')
+    if not clean:
+        return
+    match = re.match(r'(?P<journal>' + re.escape(clean).replace(r'\&', r'&(?:amp;)?')
+                     + r')\s*[,，]\s*(?P<year>\d{4})\s*[,，]\s*(?P<vol>\d+)'
+                     + r'(?:\s*[(（][^()（）]+[)）])?\s*[:：]\s*'
+                     + r'(?P<pages>[\d,，\-–\s]+?)\s*[.。]?\s*$', tail, re.I)
+    if not match or match['year'] != record.get('year') or match['vol'] != record.get('volume'):
+        return
+    start = anchor.end()
+    if '&amp;' in match['journal']:
+        old = match['journal']
+        yield ('journal', start, old, old.replace('&amp;', '&'))
+    doi = (record.get('electronic_resource_number') or '').strip().casefold()
+    known = ISSUE.get(re.sub(r'^https?://(?:dx\.)?doi.org/', '', doi))
+    if (known and known[:3] == (match['year'], match['vol'], match['pages'])
+            and (record.get('number') or '') in ('', known[3])
+            and not re.search(r'[(（]', tail[match.end('vol'):match.start('pages')])):
+        yield ('issue', start + match.start('vol'), match['vol'], match['vol']+'('+known[3]+')')
+    # Some numeric styles also abbreviate the non-contiguous page after
+    # the comma. Require each rendered component to be a matching suffix.
+    full = re.fullmatch(r'(\d+)\s*[-–]\s*(\d+)\s*[,，]\s*(\d+)', (record.get('pages') or '').strip())
+    shown = re.fullmatch(r'(\d+)\s*[-–]\s*(\d+)\s*[,，]\s*(\d+)', match['pages'])
+    if full and shown and full[1] == shown[1] and full[2].endswith(shown[2]) and full[3].endswith(shown[3]):
+        if shown[3] != full[3]:
+            sep = '，' if language(record) == 'zh' else ', '
+            yield ('pages', start+match.start('pages'), match['pages'], full[1]+'-'+full[2]+sep+full[3])
+
 def offsets(s):
     # WPS character offsets use UTF-16 code units.
     return len(s.encode('utf-16-le')) // 2
@@ -59,13 +104,11 @@ def plan(text, records):
             if not 1 <= number <= len(records):
                 raise ValueError('Unexpected bibliography number')
             rec = records[number - 1]
-            fix = correction(line, rec)
-            if fix:
-                index, old, new = fix
-                edits.append(dict(number=number, start=cursor+offsets(line[:index]),
+            for kind, index, old, new in corrections(line, rec):
+                edits.append(dict(number=number, kind=kind, start=cursor+offsets(line[:index]),
                                   old=old, new=new, language=language(rec)))
         cursor += offsets(line) + 1
-    return edits[::-1]
+    return sorted(edits, key=lambda e:e['start'], reverse=True)
 
 
 if __name__ == '__main__':

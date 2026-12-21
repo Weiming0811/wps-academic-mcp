@@ -984,10 +984,71 @@ index c61c56e..12b5918 100644
    },
    "devDependencies": {
 diff --git a/wps-office-mcp/scripts/wps-com.ps1 b/wps-office-mcp/scripts/wps-com.ps1
-index e5ce99e..213c750 100644
 --- a/wps-office-mcp/scripts/wps-com.ps1
 +++ b/wps-office-mcp/scripts/wps-com.ps1
-@@ -2277,29 +2277,63 @@ switch ($Action) {
+@@ -1,6 +1,6 @@
+ ﻿# Input: Action 名称与 JSON 参数
+ # Output: WPS COM 调用结果 JSON
+-# Pos: Windows COM 桥接脚本。一旦我被修改，请更新我的头部注释（Updated: 2026-05-26 15:30:00 CST），以及所属文件夹的md。
++# Pos: Windows COM 桥接脚本。一旦我被修改，请更新我的头部注释（Updated: 2026-12-21 CST），以及所属文件夹的md。
+ # WPS COM Bridge - PowerShell script for WPS COM operations
+ # Full implementation for Excel, Word, PPT, and common conversions
+ # Usage: powershell -File wps-com.ps1 -Action <action> -Params <json>
+@@ -1980,6 +1980,6 @@
+         if ($null -eq $doc) { Output-Json @{ success = $false; error = "No active document" }; exit }
+         Output-Json @{ success = $true; data = @{
+             name = $doc.Name; path = $doc.FullName
+-            paragraphCount = $doc.Paragraphs.Count; wordCount = $doc.Words.Count; characterCount = $doc.Characters.Count
++            pageCount = $doc.ComputeStatistics(2); paragraphCount = $doc.Paragraphs.Count; wordCount = $doc.Words.Count; characterCount = $doc.Characters.Count
+         }}
+     }
+@@ -2085,15 +2085,34 @@
+         $word = Get-WpsWord
+         if ($null -eq $word) { Output-Json @{ success = $false; error = "WPS Word not running" }; exit }
+         $doc = $word.ActiveDocument
+-        $find = $doc.Content.Find
+-        $find.ClearFormatting()
+-        $find.Replacement.ClearFormatting()
+-        $find.Text = $p.findText
+-        $find.Replacement.Text = $p.replaceText
+-        $matchCase = if ($null -ne $p.matchCase) { [bool]$p.matchCase } else { $false }
+-        $matchWholeWord = if ($null -ne $p.matchWholeWord) { [bool]$p.matchWholeWord } else { $false }
+-        $replaceAll = if ($null -ne $p.replaceAll) { [bool]$p.replaceAll } else { $true }
+-        $replaceType = if ($replaceAll) { 2 } else { 1 }
+-        $result = $find.Execute($p.findText, $matchCase, $matchWholeWord, $false, $false, $false, $true, 1, $false, $p.replaceText, $replaceType)
+-        Output-Json @{ success = $true; data = @{ replaced = $result } }
++        if ($null -eq $doc) { Output-Json @{success=$false; error='No active document'}; exit }
++        if ([string]::IsNullOrEmpty([string]$p.findText)) { Output-Json @{success=$false; error='findText required'}; exit }
++        $matchCase = [bool]$p.matchCase
++        $matchWholeWord = [bool]$p.matchWholeWord
++        $replaceAll = ($null -eq $p.replaceAll -or [bool]$p.replaceAll)
++        # Omitting replaceText means search only. An explicit empty string means deletion.
++        $writing = ($null -ne $p.replaceText -and ($null -eq $p.replaceMode -or [bool]$p.replaceMode))
++        $cursor = [int]$doc.Content.Start
++        $end = [int]$doc.Content.End
++        $count = 0
++        while ($cursor -lt $end) {
++            $hit = $doc.Range($cursor,$end)
++            $finder = $hit.Find
++            $finder.ClearFormatting()
++            if (!$finder.Execute($p.findText,$matchCase,$matchWholeWord,$false,$false,$false,$true,0,$false,"",0)) { break }
++            if ($hit.Start -lt $cursor -or $hit.End -le $hit.Start -or $hit.End -gt $end) { break }
++            $count++
++            if ($writing -and !$replaceAll) { break }
++            $cursor = [int]$hit.End
++        }
++        $result = $false
++        if ($writing -and $count -gt 0) {
++            $find = $doc.Content.Find
++            $find.ClearFormatting()
++            $find.Replacement.ClearFormatting()
++            $replaceType = if ($replaceAll) { 2 } else { 1 }
++            $result = $find.Execute($p.findText,$matchCase,$matchWholeWord,$false,$false,$false,$true,0,$false,$p.replaceText,$replaceType)
++            if (!$result) { Output-Json @{success=$false;error='WPS did not confirm replacement'}; exit }
++        }
++        Output-Json @{ success = $true; data = @{ replaced = $result; count = $count } }
+     }
+@@ -2277,29 +2296,63 @@
          $matchCase = if ($null -ne $p.matchCase) { [bool]$p.matchCase } else { $false }
          $matchWholeWord = if ($null -ne $p.matchWholeWord) { [bool]$p.matchWholeWord } else { $false }
          $maxResults = if ($null -ne $p.maxResults) { [int]$p.maxResults } else { 20 }
@@ -1049,10 +1110,7 @@ index e5ce99e..213c750 100644
 -            for ($pi = 1; $pi -le $doc.Paragraphs.Count; $pi++) {
 -                $pr = $doc.Paragraphs.Item($pi).Range
 -                if ($matchStart -ge $pr.Start -and $matchStart -le $pr.End) { $paraIdx = $pi; break }
-+            if ($low -le $paragraphCount) {
-+                $candidate = $paragraphs.Item($low).Range
-+                if ([int]$candidate.Start -le $matchStart) { $paraIdx = $low }
-             }
+-            }
 -            $ctxStart = [Math]::Max(0, $matchStart - 50)
 -            $ctxEnd = [Math]::Min($doc.Content.End, $matchEnd + 50)
 -            $ctxRange = $doc.Range($ctxStart, $ctxEnd)
@@ -1062,6 +1120,10 @@ index e5ce99e..213c750 100644
 -            $searchRange.Find.ClearFormatting()
 -            $searchRange.Find.Text = $p.findText
 -            $found = $searchRange.Find.Execute($p.findText, $matchCase, $matchWholeWord, $false, $false, $false, $true, 1, $false, "", 0)
++            if ($low -le $paragraphCount) {
++                $candidate = $paragraphs.Item($low).Range
++                if ([int]$candidate.Start -le $matchStart) { $paraIdx = $low }
++            }
 +
 +            $ctxStart = [Math]::Max($contentStart, $matchStart - 50)
 +            $ctxEnd = [Math]::Min($contentEnd, $matchEnd + 50)

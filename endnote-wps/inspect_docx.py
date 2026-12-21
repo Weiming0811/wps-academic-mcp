@@ -36,12 +36,14 @@ def read_doc(name):
                         return
                     if tag==W+'fldChar':
                         t=el.get(W+'fldCharType')
-                        if t=='begin':stack.append({'code':[],'label':[],'result':False,'para':idx,'data':el.findtext(W+'fldData')})
+                        if t=='begin':stack.append({'chunks':[],'code':[],'label':[],'result':False,'para':idx,'data':el.findtext(W+'fldData')})
                         elif t=='separate' and stack:stack[-1]['result']=True
                         elif t=='end' and stack:
                             f=stack.pop()
                             if ''.join(f['code']).strip()=='ADDIN EN.CITE.DATA' and stack and f['data']:
-                                stack[-1]['code'].append(' '+base64.b64decode(f['data']).rstrip(b'\0').decode('utf8'))
+                                stack[-1]['chunks'].append(base64.b64decode(f['data']))
+                            if f['chunks']:
+                                f['code'].append(' '+b''.join(f['chunks']).rstrip(b'\0').decode('utf8'))
                             finish(''.join(f['code']),''.join(f['label']),part,f['para'])
                     elif tag==W+'instrText' and stack:stack[-1]['code'].append(el.text or '')
                     elif tag==W+'t':
